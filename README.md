@@ -14,31 +14,32 @@ just the setup that works for me, shared in case it saves you some time.
 - `nvidia-underclock.service` — applies per-GPU-type power limits and clock
   ranges at boot, driven by `/etc/nvidia-underclock.env`.
 - `llama-inference@.service` — a systemd **template unit**: one instance per
-  config file in `/etc/llama-inference/<name>.env`.
-- `llama-inference-generator` — a systemd generator that auto-enables an
-  instance for every `.env` file it finds, on boot and on every
-  `systemctl daemon-reload`. The running set of instances always matches the
-  set of config files.
+  config file in `/etc/llama-inference/<name>.env`. Instances are not enabled
+  automatically — enable each one you want to start at boot.
 
 ### Managing instances
 
 ```bash
+# enable an instance to start it at boot
+sudo systemctl enable llama-inference@<name>.service
+
 # one instance
 systemctl start   llama-inference@<name>.service
 systemctl restart llama-inference@<name>.service
 systemctl stop    llama-inference@<name>.service
 
-# all instances
+# all enabled instances
 systemctl restart 'llama-inference@*.service'
 
 # add an instance: put a config at /etc/llama-inference/<name>.env, then
-sudo systemctl daemon-reload
+sudo systemctl enable llama-inference@<name>.service
 
 # remove an instance: delete the .env file, then
-sudo systemctl daemon-reload
+sudo systemctl disable --now llama-inference@<name>.service
 ```
 
-Instances restart automatically on failure (`Restart=on-failure`).
+Instances do not restart automatically on failure (`Restart=no`); start them
+manually with `systemctl start`.
 
 ## Installation
 
@@ -53,8 +54,8 @@ The script:
 
 1. Installs build dependencies and the NVIDIA driver.
 2. Clones and compiles `llama.cpp` with CUDA into `/usr/local/llama.cpp`.
-3. Installs the systemd units, the generator, the helper scripts
-   (`/usr/local/bin`), and the default configs.
+3. Installs the systemd units, the helper scripts (`/usr/local/bin`), and the
+   example config.
 
 ### Hardcoded values you may need to change
 
@@ -76,12 +77,11 @@ One file per inference instance. The file is loaded as a systemd
 instance startup delay applied via `ExecStartPre`, useful for staggering
 model loads across instances.
 
-> **Note:** a fresh install creates `/etc/llama-inference/default.env` with a
-> placeholder model path. It defines a real instance, so you must either edit
-> it with your own model and settings, or replace it with a real config.
-> Until you do, `llama-inference@default` will fail to start.
->
-> See `examples/` for ready-made configs you can copy and adapt.
+> **Note:** a fresh install creates `/etc/llama-inference/default.env.example`
+> with a placeholder model path. It is a stub only — the `.example` extension
+> means it is not detected as a live instance. Copy it to
+> `/etc/llama-inference/<name>.env` (or copy one of `examples/`) and edit it
+> with your own model and settings to create a real instance.
 
 ### `/etc/nvidia-underclock.env`
 

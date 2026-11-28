@@ -97,10 +97,10 @@ fi
 
 mkdir -p $LLAMA_INFERENCE_CONFIG_DIR
 if [ $RESET_LLAMA_INFERENCE_CONFIG -gt 0 ]; then
-  cp -f $REPO_DIR/lib/configs/llama-inference/*.env $LLAMA_INFERENCE_CONFIG_DIR/
+  cp -f $REPO_DIR/lib/configs/llama-inference/*.env* $LLAMA_INFERENCE_CONFIG_DIR/
 else
   # Install repo defaults for instances that have no config yet
-  for env_file in $REPO_DIR/lib/configs/llama-inference/*.env; do
+  for env_file in $REPO_DIR/lib/configs/llama-inference/*.env*; do
       name=$(basename "$env_file")
       [ -f "$LLAMA_INFERENCE_CONFIG_DIR/$name" ] || cp -f "$env_file" "$LLAMA_INFERENCE_CONFIG_DIR/$name"
   done
@@ -109,21 +109,12 @@ fi
 cp $REPO_DIR/lib/scripts/*.sh $INSTALL_DIR/bin
 cp $REPO_DIR/lib/systemd/nvidia-underclock.service /etc/systemd/system
 cp $REPO_DIR/lib/systemd/llama-inference@.service /etc/systemd/system
-mkdir -p /etc/systemd/system-generators
-cp $REPO_DIR/lib/systemd/llama-inference-generator /etc/systemd/system-generators/
 chmod +x $INSTALL_DIR/bin/$NVIDIA_UNDERCLOCK_SERVICE.sh
 chmod +x $INSTALL_DIR/bin/$LLAMA_SERVER_SCRIPT.sh
-chmod +x /etc/systemd/system-generators/llama-inference-generator
 
 systemctl daemon-reload
 systemctl enable $NVIDIA_UNDERCLOCK_SERVICE.service
-# llama-inference instances are auto-enabled by the generator on daemon-reload
-
-# Sanity check: the generator must have enabled at least one instance
-if ! systemctl list-unit-files "llama-inference@*.service" | grep -q "llama-inference@"; then
-    echo "ERROR: no $LLAMA_INFERENCE_SERVICE instances enabled. Check $LLAMA_INFERENCE_CONFIG_DIR/*.env and /etc/systemd/system-generators/llama-inference-generator."
-    exit 1
-fi
+# llama-inference instances are NOT auto-enabled; enable each one explicitly
 
 
 # Restart services
@@ -132,18 +123,13 @@ systemctl restart $NVIDIA_UNDERCLOCK_SERVICE.service
 echo "[INFO]: Edit /etc/$NVIDIA_UNDERCLOCK_SERVICE.env to tweak NVIDIA GPU settings."
 echo "[INFO]: Run 'sudo systemctl restart $NVIDIA_UNDERCLOCK_SERVICE.service' for the settings to take effect."
 
-if [ $RESET_LLAMA_INFERENCE_CONFIG -gt 0 ]; then
-  echo "[WARNING]: $LLAMA_INFERENCE_SERVICE instances were not started because the configuration was reset."
-else
-  if ls $LLAMA_INFERENCE_CONFIG_DIR/*.env &>/dev/null; then
-    echo "Starting $LLAMA_INFERENCE_SERVICE instances..."
-    systemctl start 'llama-inference@*.service'
-  fi
-fi
+echo "[INFO]: $LLAMA_INFERENCE_SERVICE instances were not enabled or started."
+echo "[INFO]: To start an instance at boot:  sudo systemctl enable llama-inference@<name>.service"
+echo "[INFO]: To start an instance now:      sudo systemctl start  llama-inference@<name>.service"
 echo "[INFO]: Edit $LLAMA_INFERENCE_CONFIG_DIR/<name>.env to tweak a specific llama server instance."
-echo "[INFO]: Add $LLAMA_INFERENCE_CONFIG_DIR/<name>.env and run 'sudo systemctl daemon-reload' to add an instance."
+echo "[INFO]: Add $LLAMA_INFERENCE_CONFIG_DIR/<name>.env (see default.env.example) to add an instance."
 echo "[INFO]: Run 'sudo systemctl restart llama-inference@<name>.service' to restart a single instance."
-echo "[INFO]: Run 'sudo systemctl restart llama-inference@*.service' to restart all instances."
+echo "[INFO]: Run 'sudo systemctl restart llama-inference@*.service' to restart all enabled instances."
 
 
 # Finish
