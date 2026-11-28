@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/bash
 
 ################################################
 #                                              #
@@ -7,13 +7,142 @@
 ################################################
 
 # Exit immediately on error
-set -e
+set -Eeuo pipefail
+
+# Run with bash
+if [[ $EUID -ne 0 ]]; then
+    echo "ERROR: Run with sudo bash."
+    exit 1
+fi
+
+if [[ "$(. /etc/os-release && echo "$VERSION_ID")" != "24.04" ]]; then
+    echo "ERROR: Ubuntu 24.04 required."
+    exit 1
+fi
+
+if [[ "$(dpkg --print-architecture)" != "amd64" ]]; then
+    echo "ERROR: amd64 required."
+    exit 1
+fi
+
 
 # Directory of this repo (captured before we cd elsewhere)
 REPO_DIR="$PWD"
 
-# Define global variables
-apt install wget nvidia-driver-580 nvidia-cuda-toolkit nvtop cifs-utils cmake build-essential libnccl-dev libssl-dev python3-pip python3-dev python3-venv
+# CUDA runtime tools
+NVIDIA_DRIVER="nvidia-driver-595"
+NCCL_VERSION="2.32.6-1+cuda12.9"
+CUDA_ROOT="/usr/local/cuda-12.9"
+
+CUDA_PACKAGES=(
+    cuda-toolkit-12-9
+    cuda-command-line-tools-12-9
+    cuda-libraries-12-9
+    cuda-libraries-dev-12-9
+    cuda-nvcc-12-9
+    cuda-nvrtc-12-9
+    cuda-nvrtc-dev-12-9
+    cuda-cudart-12-9
+    cuda-cudart-dev-12-9
+)
+echo "============================================"
+echo " Installing system packages..."
+echo "============================================"
+
+# Install system packages
+apt-get update && apt-get install y \
+  build-essential \
+  ca-certificates \
+  cmake \
+  cifs-utils \
+  curl \
+  dkms \
+  gnupg \
+  linux-headers-generic \
+  libssl-dev \
+  pkg-config \
+  software-properties-common \
+  ninja-build \
+  $NVIDIA_DRIVER \
+  nvtop \
+  wget \
+  python3-pip \
+  python3-dev \
+  python3-venv
+
+
+echo "============================================"
+echo " Enabling restricted repository..."
+echo "============================================"
+add-apt-repository -y restricted
+apt-get update
+
+echo "============================================"
+echo " Adding NVIDIA CUDA repository..."
+echo "============================================"
+cd /tmp
+wget -q \
+    https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb \
+    -O cuda-keyring.deb
+dpkg -i cuda-keyring.deb
+apt-get update
+
+echo "============================================"
+echo " Installing CUDA Toolkit 12.9 ONLY..."
+echo "============================================"
+apt-get install -y "${CUDA_PACKAGES[@]}"
+
+echo "============================================"
+echo " Installing NCCL for CUDA 12.9..."
+echo "============================================"
+apt-get install -y \
+    "libnccl2=${NCCL_VERSION}" \
+    "libnccl-dev=${NCCL_VERSION}"
+
+echo "============================================"
+echo " Configuring CUDA 12.9 environment"
+echo "============================================"
+
+# Make /usr/local/cuda point explicitly to CUDA 12.9.
+ln -sfn "${CUDA_ROOT}" /usr/local/cuda
+
+cat > /etc/profile.d/cuda-12-9.sh <<'EOF'
+export CUDA_HOME=/usr/local/cuda-12.9
+export PATH=/usr/local/cuda-12.9/bin:$PATH
+EOF
+
+chmod 644 /etc/profile.d/cuda-12-9.sh
+
+# Register CUDA runtime libraries, never the stubs directory.
+cat > /etc/ld.so.conf.d/cuda-12-9.conf <<'EOF'
+/usr/local/cuda-12.9/targets/x86_64-linux/lib
+EOF
+
+ldconfig
+
+echo "============================================"
+echo " Verifying installation"
+echo "============================================"
+
+source /etc/profile.d/cuda-12-9.sh
+echo
+echo "NVIDIA driver:"
+nvidia-smi || true
+echo
+echo "CUDA compiler:"
+"${CUDA_ROOT}/bin/nvcc" --version
+echo
+echo "CUDA symlink:"
+readlink -f /usr/local/cuda
+echo
+echo "NCCL packages:"
+dpkg-query -W -f='${Package} ${Version}\n' \
+    libnccl2 libnccl-dev
+echo
+echo "CUDA runtime libraries:"
+ldconfig -p | grep -E 'libcudart.so|libnccl.so'
+
+
 
 RESET_NVIDIA_UNDERCLOCK_CONFIG=0
 # Default to reset (fresh install uses repo defaults and does not auto-start)
