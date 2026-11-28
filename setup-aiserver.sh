@@ -26,8 +26,15 @@ if [[ "$(dpkg --print-architecture)" != "amd64" ]]; then
 fi
 
 
-# Directory of this repo (captured before we cd elsewhere)
-REPO_DIR="$PWD"
+# General configuration
+RESET_NVIDIA_UNDERCLOCK_CONFIG=0
+# Default to reset (fresh install uses repo defaults and does not auto-start)
+RESET_LLAMA_INFERENCE_CONFIG=1
+INSTALL_DIR="/usr/local"
+NVIDIA_UNDERCLOCK_SERVICE="nvidia-underclock"
+LLAMA_INFERENCE_SERVICE="llama-inference"
+LLAMA_INFERENCE_CONFIG_DIR="/etc/llama-inference"
+LLAMA_SERVER_SCRIPT="llama-server"
 
 # CUDA runtime tools
 NVIDIA_DRIVER="nvidia-driver-595"
@@ -45,12 +52,29 @@ CUDA_PACKAGES=(
     cuda-cudart-12-9
     cuda-cudart-dev-12-9
 )
-echo "============================================"
-echo " Installing system packages..."
-echo "============================================"
 
-# Install system packages
-apt-get update && apt-get install y \
+# Never hang on interactive package prompts
+export DEBIAN_FRONTEND=noninteractive
+
+# Set a log prefix for every internal `echo` command
+LOG_PREFIX="[setup-aiserver] "
+echo() {
+  builtin echo "$LOG_PREFIX $*"
+}
+
+# Directory of this repo (captured before we cd elsewhere)
+REPO_DIR="$PWD"
+
+echo "=== Preparing apt ==="
+apt-get update
+apt-get install -y software-properties-common
+
+echo "=== Enabling restricted repository ==="
+add-apt-repository -y restricted
+apt-get update
+
+echo "=== Installing system packages ==="
+apt-get install -y \
   build-essential \
   ca-certificates \
   cmake \
@@ -61,7 +85,6 @@ apt-get update && apt-get install y \
   linux-headers-generic \
   libssl-dev \
   pkg-config \
-  software-properties-common \
   ninja-build \
   $NVIDIA_DRIVER \
   nvtop \
@@ -70,16 +93,7 @@ apt-get update && apt-get install y \
   python3-dev \
   python3-venv
 
-
-echo "============================================"
-echo " Enabling restricted repository..."
-echo "============================================"
-add-apt-repository -y restricted
-apt-get update
-
-echo "============================================"
-echo " Adding NVIDIA CUDA repository..."
-echo "============================================"
+echo "=== Adding NVIDIA CUDA repository ==="
 cd /tmp
 wget -q \
     https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb \
@@ -87,21 +101,15 @@ wget -q \
 dpkg -i cuda-keyring.deb
 apt-get update
 
-echo "============================================"
-echo " Installing CUDA Toolkit 12.9 ONLY..."
-echo "============================================"
+echo "=== Installing CUDA Toolkit 12.9 ==="
 apt-get install -y "${CUDA_PACKAGES[@]}"
 
-echo "============================================"
-echo " Installing NCCL for CUDA 12.9..."
-echo "============================================"
+echo "=== Installing NCCL for CUDA 12.9 ==="
 apt-get install -y \
     "libnccl2=${NCCL_VERSION}" \
     "libnccl-dev=${NCCL_VERSION}"
 
-echo "============================================"
-echo " Configuring CUDA 12.9 environment"
-echo "============================================"
+echo "=== Configuring CUDA 12.9 environment ==="
 
 # Make /usr/local/cuda point explicitly to CUDA 12.9.
 ln -sfn "${CUDA_ROOT}" /usr/local/cuda
@@ -120,45 +128,25 @@ EOF
 
 ldconfig
 
-echo "============================================"
-echo " Verifying installation"
-echo "============================================"
+echo "=== Verifying installation ==="
 
 source /etc/profile.d/cuda-12-9.sh
-echo
+printf '\n'
 echo "NVIDIA driver:"
 nvidia-smi || true
-echo
+printf '\n'
 echo "CUDA compiler:"
 "${CUDA_ROOT}/bin/nvcc" --version
-echo
+printf '\n'
 echo "CUDA symlink:"
 readlink -f /usr/local/cuda
-echo
+printf '\n'
 echo "NCCL packages:"
 dpkg-query -W -f='${Package} ${Version}\n' \
     libnccl2 libnccl-dev
-echo
+printf '\n'
 echo "CUDA runtime libraries:"
 ldconfig -p | grep -E 'libcudart.so|libnccl.so'
-
-
-
-RESET_NVIDIA_UNDERCLOCK_CONFIG=0
-# Default to reset (fresh install uses repo defaults and does not auto-start)
-RESET_LLAMA_INFERENCE_CONFIG=1
-INSTALL_DIR="/usr/local"
-NVIDIA_UNDERCLOCK_SERVICE="nvidia-underclock"
-LLAMA_INFERENCE_SERVICE="llama-inference"
-LLAMA_INFERENCE_CONFIG_DIR="/etc/llama-inference"
-LLAMA_SERVER_SCRIPT="llama-server"
-
-
-# Set a log prefix for every internal `echo` command
-LOG_PREFIX="[setup-aiserver] "
-echo() {
-  builtin echo "$LOG_PREFIX $*"
-}
 
 echo "Starting..."
 echo "Checking for old installations..."
@@ -200,7 +188,7 @@ git clone https://github.com/ggml-org/llama.cpp.git
 cd $INSTALL_DIR/llama.cpp
 
 echo "Compiling..."
-cmake -B build \
+cmake -G Ninja -B build \
   -DGGML_CUDA=ON \
   -DGGML_NCCL=ON \
   -DGGML_CUDA_FA=ON \
