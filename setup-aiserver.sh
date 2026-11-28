@@ -189,6 +189,7 @@ cd $INSTALL_DIR/llama.cpp
 
 echo "Compiling..."
 cmake -G Ninja -B build \
+  -DCMAKE_CUDA_COMPILER="${CUDA_ROOT}/bin/nvcc" \
   -DGGML_CUDA=ON \
   -DGGML_NCCL=ON \
   -DGGML_CUDA_FA=ON \
