@@ -49,7 +49,7 @@ RUN set -eux; \
     rm -rf /usr/local/llama.cpp/.git
 
 RUN set -eux; \
-    cmake -G Ninja -B /usr/local/llama.cpp/build \
+    cmake -G Ninja -S /usr/local/llama.cpp -B /usr/local/llama.cpp/build \
         -DCMAKE_CUDA_COMPILER=/usr/local/cuda/bin/nvcc \
         -DGGML_CUDA=ON \
         -DGGML_NCCL=ON \
