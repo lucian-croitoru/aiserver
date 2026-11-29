@@ -12,6 +12,8 @@
 #   docker run -d --name llama-gemma \
 #     --gpus all \
 #     --shm-size=8g \
+#     --read-only --tmpfs /tmp \
+#     --cap-drop=ALL --security-opt=no-new-privileges \
 #     -v /host/models:/etc/models \
 #     -v /path/to/gemma4-12b.env:/config/llama.env \
 #     -p 8113:8113 \
@@ -24,8 +26,13 @@
 # CUDA 12.9 is pinned in the base image.
 # The nvidia-underclock service is intentionally NOT part of this image;
 # it stays a host-level systemd unit.
+# The server runs as the unprivileged 'llama' user; the host's /etc/models
+# mount must be readable by it (e.g. world-readable, mode 755).
 
-FROM nvidia/cuda:12.9.1-devel-ubuntu24.04
+# ---------------------------------------------------------------------------
+# Stage 1: build llama.cpp from source
+# ---------------------------------------------------------------------------
+FROM nvidia/cuda:12.9.1-devel-ubuntu24.04 AS builder
 
 # llama.cpp release tag; "latest" resolves to the newest stable release at build time
 ARG LLAMA_CPP_VERSION=latest
@@ -76,10 +83,44 @@ RUN set -eux; \
         -DCMAKE_EXE_LINKER_FLAGS="-Wl,-rpath-link,/usr/local/cuda/lib64/stubs"; \
     cmake --build /usr/local/llama.cpp/build -j"$(nproc)"
 
+# ---------------------------------------------------------------------------
+# Stage 2: runtime (no toolchain, no source, unprivileged user)
+# ---------------------------------------------------------------------------
+FROM nvidia/cuda:12.9.1-runtime-ubuntu24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# curl is used by the HEALTHCHECK; libnccl2 is a runtime dependency of
+# libggml-cuda (built with GGML_NCCL=ON).
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        curl \
+        libnccl2 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Compiled server and shared libraries. The build's embedded rpath does not
+# survive the move, so the libs are registered via the ldconfig cache.
+COPY --from=builder /usr/local/llama.cpp/build/bin/ /tmp/llama-bin/
+RUN set -eux; \
+    install -D -m 0755 /tmp/llama-bin/llama-server /usr/local/bin/llama-server; \
+    install -D -m 0644 /tmp/llama-bin/*.so* /usr/local/lib/; \
+    ldconfig; \
+    rm -rf /tmp/llama-bin
+
 COPY lib/scripts/llama-server-entrypoint.sh /usr/local/bin/llama-server-entrypoint.sh
 RUN chmod +x /usr/local/bin/llama-server-entrypoint.sh
 
+# Unprivileged runtime user.
+RUN useradd --system --no-create-home --shell /usr/sbin/nologin llama
+
 # Mount your model store here, e.g. -v /host/models:/etc/models
+RUN mkdir -p /etc/models && chown -R llama:llama /etc/models
 VOLUME ["/etc/models"]
+
+USER llama
+
+# The port is discovered from the mounted instance .env (fallback 8111).
+HEALTHCHECK --interval=30s --timeout=10s --start-period=300s --retries=3 \
+    CMD port=$(sed -n 's/.*--port \([0-9][0-9]*\).*/\1/p' /config/llama.env 2>/dev/null | head -n1); [ -n "$port" ] || port=8111; curl -fsS "http://127.0.0.1:${port}/health" >/dev/null
 
 ENTRYPOINT ["/usr/local/bin/llama-server-entrypoint.sh"]

@@ -32,6 +32,6 @@ if [[ "$DELAY" -gt 0 ]]; then
     sleep "$DELAY"
 fi
 
-SERVER_BINARY="/usr/local/llama.cpp/build/bin/llama-server"
+SERVER_BINARY="/usr/local/bin/llama-server"
 echo "Running: $SERVER_BINARY $LLAMA_SERVER_ARGS"
 exec "$SERVER_BINARY" $LLAMA_SERVER_ARGS
