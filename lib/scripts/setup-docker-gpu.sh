@@ -29,9 +29,10 @@ if [[ "$(dpkg --print-architecture)" != "amd64" ]]; then
 fi
 
 # Pinned driver branch (matches the CUDA 12.9 container image).
-# The NVIDIA CUDA apt repo ships an UNVERSIONED nvidia-persistenced that
-# tracks the latest driver branch, so every driver-related package we
-# install must be pinned to this branch.
+# The NVIDIA CUDA apt repo ships unversioned nvidia driver packages
+# (nvidia-persistenced, libnvidia-cfg1, ...) that track the LATEST driver
+# branch, so this script installs NONE of them — the driver packages from
+# the Ubuntu repos already provide everything needed.
 DRIVER_BRANCH=595
 
 export DEBIAN_FRONTEND=noninteractive
@@ -81,8 +82,20 @@ if [[ ! -f "$SOURCES" ]]; then
     apt-get update
 fi
 
-echo "=== Installing nvidia-container-toolkit and nvidia-persistenced (branch $DRIVER_BRANCH) ==="
-apt-get install -y nvidia-container-toolkit "nvidia-persistenced=${DRIVER_BRANCH}.*"
+echo "=== Installing nvidia-container-toolkit ==="
+apt-get install -y nvidia-container-toolkit
+
+echo "=== Enabling nvidia-persistenced ==="
+# The persistenced binary and unit ship with nvidia-compute-utils-$DRIVER_BRANCH
+# (installed together with the driver). Never install the unversioned
+# nvidia-persistenced from the NVIDIA CUDA repo: it depends on the unversioned
+# libnvidia-cfg1, which tracks the LATEST driver branch and file-conflicts
+# with the versioned libs of the installed driver.
+if ! command -v nvidia-persistenced >/dev/null; then
+    echo "ERROR: nvidia-persistenced binary not found."
+    echo "Install it with 'apt install -y nvidia-compute-utils-$DRIVER_BRANCH' and re-run this script."
+    exit 1
+fi
 systemctl enable --now nvidia-persistenced
 
 echo "=== Configuring Docker runtime ==="
