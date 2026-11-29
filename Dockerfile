@@ -48,6 +48,8 @@ RUN set -eux; \
     git clone --depth 1 --branch "$LLAMA_CPP_VERSION" https://github.com/ggml-org/llama.cpp.git /usr/local/llama.cpp; \
     rm -rf /usr/local/llama.cpp/.git
 
+# No GPU driver exists in the image; the CUDA stubs dir satisfies
+# libcuda.so.1 at link time (the real driver comes from the host at runtime).
 RUN set -eux; \
     cmake -G Ninja -S /usr/local/llama.cpp -B /usr/local/llama.cpp/build \
         -DCMAKE_CUDA_COMPILER=/usr/local/cuda/bin/nvcc \
@@ -58,7 +60,8 @@ RUN set -eux; \
         -DCMAKE_BUILD_TYPE=Release \
         -DGGML_CUDA_FORCE_MMQ=OFF \
         -DGGML_CUDA_FORCE_CUBLAS=OFF \
-        -DCMAKE_CUDA_ARCHITECTURES="${CMAKE_CUDA_ARCHITECTURES}"; \
+        -DCMAKE_CUDA_ARCHITECTURES="${CMAKE_CUDA_ARCHITECTURES}" \
+        -DCMAKE_EXE_LINKER_FLAGS="-Wl,-rpath-link,/usr/local/cuda/targets/x86_64-linux-gnu/lib/stubs"; \
     cmake --build /usr/local/llama.cpp/build -j"$(nproc)"
 
 COPY lib/scripts/llama-server-entrypoint.sh /usr/local/bin/llama-server-entrypoint.sh
