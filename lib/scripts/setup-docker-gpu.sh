@@ -63,6 +63,7 @@ apt-get install -y \
     ca-certificates \
     curl \
     docker.io \
+    docker-buildx \
     gnupg
 # compose plugin is optional and not available on every release
 if ! apt-get install -y docker-compose-v2; then
