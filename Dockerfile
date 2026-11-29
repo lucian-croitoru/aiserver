@@ -50,6 +50,11 @@ RUN set -eux; \
 
 # No GPU driver exists in the image; the CUDA stubs dir satisfies
 # libcuda.so.1 at link time (the real driver comes from the host at runtime).
+# The stubs ship as libcuda.so, but the linker needs the driver SONAME
+# libcuda.so.1 — add the missing symlink so -Wl,-rpath-link can resolve it.
+RUN ln -s /usr/local/cuda/targets/x86_64-linux-gnu/lib/stubs/libcuda.so \
+          /usr/local/cuda/targets/x86_64-linux-gnu/lib/stubs/libcuda.so.1
+
 RUN set -eux; \
     cmake -G Ninja -S /usr/local/llama.cpp -B /usr/local/llama.cpp/build \
         -DCMAKE_CUDA_COMPILER=/usr/local/cuda/bin/nvcc \
