@@ -29,6 +29,8 @@ ARG CMAKE_CUDA_ARCHITECTURES=75;86
 
 ENV DEBIAN_FRONTEND=noninteractive
 
+# NCCL (libnccl2 / libnccl-dev) is preinstalled and apt-held by the CUDA
+# devel base image — use it as-is, do not upgrade the held packages.
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential \
         ca-certificates \
@@ -36,8 +38,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         curl \
         git \
         ninja-build \
-        libnccl2=2.32.6-1+cuda12.9 \
-        libnccl-dev=2.32.6-1+cuda12.9 \
     && rm -rf /var/lib/apt/lists/*
 
 RUN set -eux; \
