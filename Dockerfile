@@ -90,12 +90,14 @@ FROM nvidia/cuda:12.9.1-runtime-ubuntu24.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# curl is used by the HEALTHCHECK. libnccl2 (a runtime dependency of
-# libggml-cuda, built with GGML_NCCL=ON) is preinstalled and apt-held by
-# the CUDA runtime base image — use it as-is.
+# curl is used by the HEALTHCHECK; libgomp1 is the GCC OpenMP runtime the
+# llama.cpp binaries link against (absent from the runtime base image).
+# libnccl2 (a runtime dependency of libggml-cuda, built with GGML_NCCL=ON)
+# is preinstalled and apt-held by the CUDA runtime base image — use it as-is.
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates \
         curl \
+        libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Compiled server and shared libraries. The build's embedded rpath does not
