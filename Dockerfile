@@ -11,10 +11,15 @@
 # Run (one container per instance .env, same format as examples/):
 #   docker run -d --name llama-gemma \
 #     --gpus all \
+#     --shm-size=8g \
 #     -v /host/models:/etc/models \
 #     -v /path/to/gemma4-12b.env:/config/llama.env \
 #     -p 8113:8113 \
 #     aiserver/llama-inference
+#
+# --shm-size is required for multi-GPU tensor split (-sm tensor): without
+# direct P2P, NCCL uses its shared-memory transport, and Docker's 64 MB
+# /dev/shm default is far too small for it.
 #
 # CUDA 12.9 is pinned in the base image.
 # The nvidia-underclock service is intentionally NOT part of this image;

@@ -11,7 +11,7 @@ ENV_FILE="${LLAMA_ENV_FILE:-/config/llama.env}"
 if [[ ! -f "$ENV_FILE" ]]; then
     echo "ERROR: env file not found at $ENV_FILE"
     echo "Mount your instance config, e.g.:"
-    echo "  docker run ... -v /path/to/instance.env:$ENV_FILE ..."
+    echo "  docker run ... --shm-size=8g -v /path/to/instance.env:$ENV_FILE ..."
     exit 1
 fi
 
