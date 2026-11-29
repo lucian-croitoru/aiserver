@@ -52,8 +52,10 @@ RUN set -eux; \
 # libcuda.so.1 at link time (the real driver comes from the host at runtime).
 # The stubs ship as libcuda.so, but the linker needs the driver SONAME
 # libcuda.so.1 — add the missing symlink so -Wl,-rpath-link can resolve it.
-RUN ln -s /usr/local/cuda/targets/x86_64-linux-gnu/lib/stubs/libcuda.so \
-          /usr/local/cuda/targets/x86_64-linux-gnu/lib/stubs/libcuda.so.1
+# Note: the container image uses the flat lib64 layout (no targets/... dir).
+RUN set -eux; \
+    test -f /usr/local/cuda/lib64/stubs/libcuda.so; \
+    ln -s /usr/local/cuda/lib64/stubs/libcuda.so /usr/local/cuda/lib64/stubs/libcuda.so.1
 
 RUN set -eux; \
     cmake -G Ninja -S /usr/local/llama.cpp -B /usr/local/llama.cpp/build \
@@ -66,7 +68,7 @@ RUN set -eux; \
         -DGGML_CUDA_FORCE_MMQ=OFF \
         -DGGML_CUDA_FORCE_CUBLAS=OFF \
         -DCMAKE_CUDA_ARCHITECTURES="${CMAKE_CUDA_ARCHITECTURES}" \
-        -DCMAKE_EXE_LINKER_FLAGS="-Wl,-rpath-link,/usr/local/cuda/targets/x86_64-linux-gnu/lib/stubs"; \
+        -DCMAKE_EXE_LINKER_FLAGS="-Wl,-rpath-link,/usr/local/cuda/lib64/stubs"; \
     cmake --build /usr/local/llama.cpp/build -j"$(nproc)"
 
 COPY lib/scripts/llama-server-entrypoint.sh /usr/local/bin/llama-server-entrypoint.sh
