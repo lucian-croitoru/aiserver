@@ -28,8 +28,11 @@ if [[ "$(dpkg --print-architecture)" != "amd64" ]]; then
     exit 1
 fi
 
-# Driver branch matching the CUDA 12.9 container image
-MIN_DRIVER_MAJOR=595
+# Pinned driver branch (matches the CUDA 12.9 container image).
+# The NVIDIA CUDA apt repo ships an UNVERSIONED nvidia-persistenced that
+# tracks the latest driver branch, so every driver-related package we
+# install must be pinned to this branch.
+DRIVER_BRANCH=595
 
 export DEBIAN_FRONTEND=noninteractive
 
@@ -41,15 +44,15 @@ echo() {
 echo "=== Checking NVIDIA driver ==="
 if ! command -v nvidia-smi >/dev/null; then
     echo "ERROR: nvidia-smi not found. Install the driver first,"
-    echo "e.g. 'apt install -y nvidia-driver-595' (or run setup-aiserver.sh)."
+    echo "e.g. 'apt install -y nvidia-driver-$DRIVER_BRANCH' (or run setup-aiserver.sh)."
     exit 1
 fi
 DRIVER_VERSION="$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | head -n1)"
 DRIVER_MAJOR="${DRIVER_VERSION%%.*}"
 echo "Driver version: $DRIVER_VERSION"
-if [[ "$DRIVER_MAJOR" -lt "$MIN_DRIVER_MAJOR" ]]; then
-    echo "ERROR: driver $DRIVER_VERSION is too old for CUDA 12.9 (needs >= $MIN_DRIVER_MAJOR)."
-    echo "Upgrade first, e.g. 'apt install -y nvidia-driver-595', then reboot and re-run this script."
+if [[ "$DRIVER_MAJOR" != "$DRIVER_BRANCH" ]]; then
+    echo "ERROR: driver branch $DRIVER_MAJOR found, branch $DRIVER_BRANCH required."
+    echo "Install it with 'apt install -y nvidia-driver-$DRIVER_BRANCH', reboot, then re-run this script."
     exit 1
 fi
 
@@ -78,8 +81,8 @@ if [[ ! -f "$SOURCES" ]]; then
     apt-get update
 fi
 
-echo "=== Installing nvidia-container-toolkit and nvidia-persistenced ==="
-apt-get install -y nvidia-container-toolkit nvidia-persistenced
+echo "=== Installing nvidia-container-toolkit and nvidia-persistenced (branch $DRIVER_BRANCH) ==="
+apt-get install -y nvidia-container-toolkit "nvidia-persistenced=${DRIVER_BRANCH}.*"
 systemctl enable --now nvidia-persistenced
 
 echo "=== Configuring Docker runtime ==="
